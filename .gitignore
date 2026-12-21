@@ -1,0 +1,24 @@
+# STM32CubeIDE build output
+/Debug/
+/Release/
+*.o
+*.d
+*.su
+*.cyclo
+*.elf
+*.map
+*.list
+*.bin
+*.hex
+
+# Eclipse / CubeIDE per-user files
+.metadata/
+.settings/language.settings.xml
+
+# PC test: binaries and the files its build steps copy in
+/esp32/test/t
+/esp32/test/protocol.c
+/esp32/test/protocol.h
+/esp32/test/serial.h
+/esp32/test/j1850vpw.h
+*.exe
