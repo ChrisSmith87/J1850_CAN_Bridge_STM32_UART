@@ -48,7 +48,7 @@
 UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
-
+TIM_HandleTypeDef htim14;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -56,6 +56,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN PFP */
+static void MX_TIM14_Init(void);
 SerialPort Serial1 = {0};
 J1850 bus = {0};
 ProtocolParser parser = {0};
@@ -115,6 +116,7 @@ int main(void)
   MX_GPIO_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
+  MX_TIM14_Init();
   HAL_TIM_Base_Start(&htim14);
   Serial_attach(&Serial1, &huart1, USART1_IRQn);
   J1850_init(&bus,
@@ -277,7 +279,22 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+/* 1 MHz free-running counter: J1850 frame watchdog treats ticks as microseconds. */
+static void MX_TIM14_Init(void)
+{
+  __HAL_RCC_TIM14_CLK_ENABLE();
 
+  htim14.Instance = TIM14;
+  htim14.Init.Prescaler = 23;
+  htim14.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim14.Init.Period = 65535;
+  htim14.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim14.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim14) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
 /* USER CODE END 4 */
 
 /**

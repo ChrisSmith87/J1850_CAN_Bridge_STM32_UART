@@ -1,6 +1,5 @@
-# STM32CubeIDE build output
-/Debug/
-/Release/
+# CMake build output
+/build/
 *.o
 *.d
 *.su
@@ -10,10 +9,6 @@
 *.list
 *.bin
 *.hex
-
-# Eclipse / CubeIDE per-user files
-.metadata/
-.settings/language.settings.xml
 
 # PC test: binaries and the files its build steps copy in
 /esp32/test/t
