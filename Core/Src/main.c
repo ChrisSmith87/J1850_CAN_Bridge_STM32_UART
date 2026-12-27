@@ -57,9 +57,13 @@ static void MX_GPIO_Init(void);
 static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN PFP */
 static void MX_TIM14_Init(void);
+static void Board_GPIO_Init(void);
+static void LED_Service(void);
 SerialPort Serial1 = {0};
 J1850 bus = {0};
 ProtocolParser parser = {0};
+volatile uint8_t vpwActivity = 0;
+static uint32_t ledOffAt = 0;
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -118,6 +122,11 @@ int main(void)
   /* USER CODE BEGIN 2 */
   MX_TIM14_Init();
   HAL_TIM_Base_Start(&htim14);
+  HAL_NVIC_SetPriority(USART1_IRQn, 2, 0);
+  Board_GPIO_Init();
+  HAL_GPIO_WritePin(GPIOB, PWR_EN_Pin, GPIO_PIN_SET);
+  HAL_Delay(10);   /* 8 V VPW rail and 3V3_SW come up after PWR_EN */
+  J1850_hw_init();
   Serial_attach(&Serial1, &huart1, USART1_IRQn);
   J1850_init(&bus,
                  BUS_IN_GPIO_Port,  BUS_IN_Pin,
@@ -129,11 +138,12 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  HAL_GPIO_WritePin(GPIOB,  LEDpin, GPIO_PIN_SET);
-  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(GPIOB, LEDpin, GPIO_PIN_RESET);
   while (1)
    {
        /* USER CODE BEGIN WHILE */
+
+       LED_Service();
 
        /* Process any incoming serial commands */
        Protocol_process(&parser, &Serial1, &bus);
@@ -147,7 +157,9 @@ int main(void)
        uint8_t rxbuf[J1850_MAX_MSG_SIZE];
        if (J1850_accept(&bus, rxbuf, true)) {
            // frame is in rxbuf[0..bus.rx_nbyte-1]
+           vpwActivity = 1;
        }
+       LED_Service();
 
 
     /* USER CODE END WHILE */
@@ -166,14 +178,14 @@ void SystemClock_Config(void)
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
 
-  __HAL_FLASH_SET_LATENCY(FLASH_LATENCY_0);
+  __HAL_FLASH_SET_LATENCY(FLASH_LATENCY_1);
 
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
   */
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSIState = RCC_HSI_ON;
-  RCC_OscInitStruct.HSIDiv = RCC_HSI_DIV2;
+  RCC_OscInitStruct.HSIDiv = RCC_HSI_DIV1;
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
@@ -189,7 +201,7 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.AHBCLKDivider = RCC_HCLK_DIV1;
   RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV1;
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK)
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_1) != HAL_OK)
   {
     Error_Handler();
   }
@@ -259,33 +271,102 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOA_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0|GPIO_PIN_1|GPIO_PIN_3, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0|GPIO_PIN_3|GPIO_PIN_5, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : PB0 PB1 PB3 */
-  GPIO_InitStruct.Pin = GPIO_PIN_0|GPIO_PIN_1|GPIO_PIN_3;
+  /*Configure GPIO pins : PB0 LED, PB3 VPW_TX, PB5 PWR_EN */
+  GPIO_InitStruct.Pin = GPIO_PIN_0|GPIO_PIN_3|GPIO_PIN_5;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : PB4 PB5 */
-  GPIO_InitStruct.Pin = GPIO_PIN_4|GPIO_PIN_5;
+  /*Configure GPIO pin : PB4 VPW_RX */
+  GPIO_InitStruct.Pin = GPIO_PIN_4;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
+  /*Configure GPIO pin : PB1 BUS_WAKE */
+  GPIO_InitStruct.Pin = GPIO_PIN_1;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
   /* USER CODE BEGIN MX_GPIO_Init_2 */
+  Board_GPIO_Init();
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
 /* USER CODE BEGIN 4 */
+/* Board pins from the schematic. Applied after CubeMX GPIO init. */
+static void Board_GPIO_Init(void)
+{
+  GPIO_InitTypeDef gpio = {0};
+
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+
+  /* PB0 activity LED, active high. Starts off. */
+  HAL_GPIO_WritePin(GPIOB, LEDpin, GPIO_PIN_RESET);
+  gpio.Pin = LEDpin;
+  gpio.Mode = GPIO_MODE_OUTPUT_PP;
+  gpio.Pull = GPIO_NOPULL;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &gpio);
+
+  /* PB1 BUS_WAKE input, idle low on the board. */
+  gpio.Pin = BUS_WAKE_Pin;
+  gpio.Mode = GPIO_MODE_INPUT;
+  gpio.Pull = GPIO_PULLDOWN;
+  HAL_GPIO_Init(GPIOB, &gpio);
+
+  /* PB5 PWR_EN / RUN. High powers the VPW transceiver. */
+  HAL_GPIO_WritePin(GPIOB, PWR_EN_Pin, GPIO_PIN_RESET);
+  gpio.Pin = PWR_EN_Pin;
+  gpio.Mode = GPIO_MODE_OUTPUT_PP;
+  gpio.Pull = GPIO_NOPULL;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &gpio);
+
+  /* Unused pins: input with pull-down. SWD PA13/PA14 and NRST stay untouched. */
+  gpio.Mode = GPIO_MODE_INPUT;
+  gpio.Pull = GPIO_PULLDOWN;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+
+  gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_3 |
+             GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7 | GPIO_PIN_8 |
+             GPIO_PIN_9 | GPIO_PIN_10 | GPIO_PIN_11 | GPIO_PIN_12 |
+             GPIO_PIN_15;
+  HAL_GPIO_Init(GPIOA, &gpio);
+
+  gpio.Pin = GPIO_PIN_2 | GPIO_PIN_8 | GPIO_PIN_9;
+  HAL_GPIO_Init(GPIOB, &gpio);
+
+  gpio.Pin = GPIO_PIN_6 | GPIO_PIN_14 | GPIO_PIN_15;
+  HAL_GPIO_Init(GPIOC, &gpio);
+}
+
+static void LED_Service(void)
+{
+  uint32_t now = HAL_GetTick();
+
+  if (vpwActivity) {
+    vpwActivity = 0;
+    ledOffAt = now + LED_ACTIVITY_MS;
+    HAL_GPIO_WritePin(GPIOB, LEDpin, GPIO_PIN_SET);
+  } else if ((int32_t)(now - ledOffAt) >= 0) {
+    HAL_GPIO_WritePin(GPIOB, LEDpin, GPIO_PIN_RESET);
+  }
+}
+
 /* 1 MHz free-running counter: J1850 frame watchdog treats ticks as microseconds. */
 static void MX_TIM14_Init(void)
 {
   __HAL_RCC_TIM14_CLK_ENABLE();
 
   htim14.Instance = TIM14;
-  htim14.Init.Prescaler = 23;
+  htim14.Init.Prescaler = 47;
   htim14.Init.CounterMode = TIM_COUNTERMODE_UP;
   htim14.Init.Period = 65535;
   htim14.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;

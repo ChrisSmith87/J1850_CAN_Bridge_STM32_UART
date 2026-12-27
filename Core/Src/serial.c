@@ -36,8 +36,8 @@ void Serial_attach(SerialPort *port, UART_HandleTypeDef *huart, IRQn_Type irq)
     port->recvByte    = 0;
     port->initialised = 1;
 
-    /* Arm the first single-byte RX — the callback re-arms automatically */
-    HAL_UART_Receive_IT(port->huart, &port->recvByte, 1u);
+    /* Thin ISR owns RX/TX; enable RX not-empty interrupt. */
+    port->huart->Instance->CR1 |= USART_CR1_RXNEIE_RXFNEIE;
 }
 
 void Serial_end(SerialPort *port)
@@ -234,18 +234,59 @@ void Serial_errorCallback(SerialPort *port)
 
 static int _txBusy(SerialPort *port)
 {
-    return ((HAL_UART_GetState(port->huart) & HAL_UART_STATE_BUSY_TX)
-            == HAL_UART_STATE_BUSY_TX);
+    return (port->huart->Instance->CR1 & USART_CR1_TXEIE_TXFNFIE) != 0u;
 }
 
 static void _startTx(SerialPort *port)
 {
+    USART_TypeDef *uart;
+
     if (BUF_EMPTY(port->txHead, port->txTail)) return;
-    /* Disable IRQ briefly to prevent a race between write() and the TxCplt callback */
+    uart = port->huart->Instance;
+
+    /* Disable IRQ briefly to prevent a race between write() and the TX ISR */
     HAL_NVIC_DisableIRQ(port->irq);
     __DSB(); __ISB();
-    if (!_txBusy(port)) {
-        HAL_UART_Transmit_IT(port->huart, &port->txBuf[port->txTail], 1u);
+    if ((uart->ISR & USART_ISR_TXE_TXFNF) != 0u) {
+        uart->TDR = port->txBuf[port->txTail];
+        port->txTail = BUF_NEXT(port->txTail, SERIAL_TX_BUFFER_SIZE);
+        if (!BUF_EMPTY(port->txHead, port->txTail))
+            uart->CR1 |= USART_CR1_TXEIE_TXFNFIE;
+    } else {
+        uart->CR1 |= USART_CR1_TXEIE_TXFNFIE;
     }
     HAL_NVIC_EnableIRQ(port->irq);
+}
+
+void Serial_irqHandler(SerialPort *port)
+{
+    USART_TypeDef *uart;
+    uint32_t isr;
+
+    if (!port || !port->initialised) return;
+    uart = port->huart->Instance;
+    isr = uart->ISR;
+
+    if (isr & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)) {
+        uart->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF;
+        if (isr & USART_ISR_RXNE_RXFNE)
+            (void)uart->RDR;
+    } else if (isr & USART_ISR_RXNE_RXFNE) {
+        uint8_t b = (uint8_t)uart->RDR;
+        if (!BUF_FULL(port->rxHead, port->rxTail, SERIAL_RX_BUFFER_SIZE)) {
+            port->rxBuf[port->rxHead] = b;
+            port->rxHead = BUF_NEXT(port->rxHead, SERIAL_RX_BUFFER_SIZE);
+        }
+    }
+
+    if ((uart->CR1 & USART_CR1_TXEIE_TXFNFIE) && (isr & USART_ISR_TXE_TXFNF)) {
+        if (BUF_EMPTY(port->txHead, port->txTail)) {
+            uart->CR1 &= ~USART_CR1_TXEIE_TXFNFIE;
+        } else {
+            uart->TDR = port->txBuf[port->txTail];
+            port->txTail = BUF_NEXT(port->txTail, SERIAL_TX_BUFFER_SIZE);
+            if (BUF_EMPTY(port->txHead, port->txTail))
+                uart->CR1 &= ~USART_CR1_TXEIE_TXFNFIE;
+        }
+    }
 }

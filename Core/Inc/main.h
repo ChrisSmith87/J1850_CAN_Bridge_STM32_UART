@@ -31,7 +31,10 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#define LEDpin (GPIO_PIN_0)
+#define LEDpin            GPIO_PIN_0
+#define BUS_WAKE_Pin      GPIO_PIN_1
+#define PWR_EN_Pin        GPIO_PIN_5
+#define LED_ACTIVITY_MS   50u
 // Device ID in Protocol.H!!
 
 

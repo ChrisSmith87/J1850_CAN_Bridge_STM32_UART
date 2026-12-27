@@ -193,6 +193,9 @@ void Serial_rxCallback(SerialPort *port);
 void Serial_txCallback(SerialPort *port);
 void Serial_errorCallback(SerialPort *port);
 
+/** Thin USART ISR: move bytes between RDR/TDR and the ring buffers. */
+void Serial_irqHandler(SerialPort *port);
+
 #ifdef __cplusplus
 }
 #endif

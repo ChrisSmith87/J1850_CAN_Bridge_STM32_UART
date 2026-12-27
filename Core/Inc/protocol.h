@@ -7,8 +7,11 @@
  *
  * Commands:
  *   0x01  RX Mode  — data[0]: 0x01 = enable, 0x00 = disable
- *   0x02  Send     — data[0..LEN-1]: J1850 bytes to transmit
- *   0x49  Identify  — no data, responds with ACK + 0x4A identifier byte
+ *   0x02  Send     — data[0]: flags, data[1..]: J1850 bytes without CRC
+ *   0x49  Identify  — no data, responds with ACK + 0x4B identifier byte
+ *
+ * Device -> host:
+ *   0x10  RX       — data[0]: flags, data[1..]: J1850 bytes including CRC
  */
 
 #ifndef PROTOCOL_H
@@ -33,9 +36,11 @@ extern "C" {
 #define CMD_RX_MODE      0x01u
 #define CMD_SEND         0x02u
 #define CMD_IDENTIFY     0x49u
-#define DEVICE_ID        0x4Au
+#define CMD_RECV         0x10u
+#define DEVICE_ID        0x4Bu
 
-#define MAX_MESSAGE_SIZE 12u   /* matches J1850_MAX_MSG_SIZE */
+/* LEN = CMD + data. Max RX report is CMD + flags + 12-byte J1850 frame. */
+#define MAX_MESSAGE_SIZE 16u
 
 /* ------------------------------------------------------------------ */
 /*  Parser state                                                       */

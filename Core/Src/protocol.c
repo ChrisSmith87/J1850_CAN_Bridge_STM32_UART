@@ -53,16 +53,17 @@ static void handle_rx_mode(SerialPort *port, J1850 *bus, uint8_t *data, uint8_t 
 
 /**
  * CMD 0x02 — Send
- * data[0..len-1]: raw J1850 bytes to transmit (CRC appended by driver)
+ * data[0]: flags (J1850_F_4X, J1850_F_DETECT)
+ * data[1..len-1]: raw J1850 bytes to transmit (CRC appended by driver)
  */
 static void handle_send(SerialPort *port, J1850 *bus, uint8_t *data, uint8_t len)
 {
-    if (len == 0u) {
+    if (len < 2u) {
         send_nack(port);
         return;
     }
 
-    if (J1850_send(bus, data, len)) {
+    if (J1850_send(bus, data + 1, (int)(len - 1u), data[0])) {
         send_ack(port);
     } else {
         send_nack(port);

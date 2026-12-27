@@ -9,6 +9,8 @@
 *.list
 *.bin
 *.hex
+.cursor/
+.claude/
 
 # PC test: binaries and the files its build steps copy in
 /esp32/test/t
