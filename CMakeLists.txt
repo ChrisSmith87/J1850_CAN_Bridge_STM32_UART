@@ -33,8 +33,12 @@ enable_language(C ASM)
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME})
 
-# Add STM32CubeMX generated sources
-add_subdirectory(cmake/stm32cubemx)
+# MCU sources: CubeMX list for the C031, separate list for the G0 presets
+if(TARGET_STM32G0)
+    add_subdirectory(cmake/stm32g0)
+else()
+    add_subdirectory(cmake/stm32cubemx)
+endif()
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE

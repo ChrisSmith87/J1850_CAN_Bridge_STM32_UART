@@ -1,6 +1,6 @@
 # J1850_CAN_Bridge_STM32_UART
 
-Firmware for an STM32C0 that acts as a **bidirectional J1850 VPW ↔ UART bridge**.
+Firmware for an STM32C031 or STM32G030/G031/G041 that acts as a **bidirectional J1850 VPW ↔ UART bridge**.
 
 The C0 is not a USB device. It bit-bangs SAE J1850 VPW on GPIO and talks to a host (ESP32, PC, another MCU) over USART1 at 115200 baud. The same firmware is used on the USB-kit board, the 99–02 swap box J1850 VPW side, and the CAN-to-J1850 VPW bridge.
 
@@ -120,7 +120,7 @@ ACK and NACK are themselves STX/ETX frames, not raw `0x06` / `0x15` bytes.
 
 ## Hardware
 
-- STM32C0 @ 48 MHz
+- STM32C031x6, or STM32G030x8 / G031x8 / G041x8 (same pinout), @ 48 MHz
 - USART1 @ 115200 8N1
   - **PB6** `STM_TX` USART1_TX (to host RX)
   - **PB7** `STM_RX` USART1_RX (from host TX)
@@ -291,6 +291,15 @@ J1850VPW_STM32_UART.ioc     CubeMX configuration (USART1 115200 8N1, 48 MHz)
 3. Select the **Debug** (or **Release**) CMake preset when prompted.
 4. If the extension offers **Set Up STM32Cube project(s)**, accept it. Target device is `STM32C031K6Ux`.
 5. Build from the STM32Cube / CMake view. Output is `build/Debug/J1850VPW_STM32_UART.elf`.
+
+### Choosing the MCU
+
+| Chip | Presets | Device ID |
+|------|---------|-----------|
+| STM32C031x6 | `Debug`, `Release` | `0x453` |
+| STM32G030x8 / G031x8 / G041x8 | `G0-Debug`, `G0-Release` | `0x466` |
+
+The pins and application code are the same for both. The G0 build uses `cmake/stm32g0/`, `STM32G030X8_FLASH.ld` and the `STM32G030xx` branch of `SystemClock_Config()`. The `.ioc` covers the C031 only: if you regenerate from CubeMX, check that `main.h` still includes `stm32_hal.h` and that the G0 clock branch in `main.c` is still there.
 
 Add new `.c` files under **Add user sources here** in the root `CMakeLists.txt`. Do not put them only in `cmake/stm32cubemx/CMakeLists.txt`; CubeMX overwrites that file on regenerate.
 

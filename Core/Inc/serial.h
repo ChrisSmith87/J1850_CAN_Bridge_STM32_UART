@@ -52,7 +52,7 @@
 #define SERIAL_H
 
 /* ---------- Adjust this include for your MCU family --------------- */
-#include "stm32c0xx_hal.h"  /* e.g. "stm32f4xx_hal.h"            */
+#include "stm32_hal.h"  /* e.g. "stm32f4xx_hal.h"            */
 /* ------------------------------------------------------------------ */
 
 #include <stdint.h>

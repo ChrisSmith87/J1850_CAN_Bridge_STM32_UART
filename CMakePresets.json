@@ -23,6 +23,16 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
             }
+        },
+        {
+            "name": "G0-Debug",
+            "inherits": "Debug",
+            "toolchainFile": "${sourceDir}/cmake/gcc-arm-none-eabi-g0.cmake"
+        },
+        {
+            "name": "G0-Release",
+            "inherits": "Release",
+            "toolchainFile": "${sourceDir}/cmake/gcc-arm-none-eabi-g0.cmake"
         }
     ],
     "buildPresets": [
@@ -33,6 +43,14 @@
         {
             "name": "Release",
             "configurePreset": "Release"
+        },
+        {
+            "name": "G0-Debug",
+            "configurePreset": "G0-Debug"
+        },
+        {
+            "name": "G0-Release",
+            "configurePreset": "G0-Release"
         }
     ]
 }

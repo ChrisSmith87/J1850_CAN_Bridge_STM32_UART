@@ -28,7 +28,7 @@
 #ifndef J1850VPW_H
 #define J1850VPW_H
 
-#include "stm32c0xx_hal.h"
+#include "stm32_hal.h"
 #include "serial.h"
 #include <stdint.h>
 #include <stdbool.h>
