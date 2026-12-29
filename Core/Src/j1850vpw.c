@@ -26,7 +26,7 @@ static const J1850_Timing k_timing_1x = {
     J1850_RX_LONG_MIN, J1850_RX_LONG_MAX,
     J1850_RX_SOF_MIN, J1850_RX_SOF_MAX,
     J1850_RX_EOD_MIN, J1850_RX_IFS_MIN,
-    24u, 40u, 30u
+    24u, 50u, 50u     /* arb_tol, echo_tmo, rel_tmo: echo may lag up to 50 us, as in the board test */
 };
 
 static const J1850_Timing k_timing_4x = {
@@ -546,8 +546,9 @@ static bool send_msg(J1850 *bus, uint8_t *msg_buf, int nbytes)
         return false;
     }
 
-    /* After SOF the first data bit is passive. */
+    /* After SOF the first data bit is passive. Symbols are timed from our own TX edges. */
     active = false;
+    symbol_start = tim3_now();
     for (byte_i = 0; byte_i < (uint8_t)nbytes; ++byte_i) {
         for (bit_i = 0; bit_i < 8u; ++bit_i) {
             uint8_t bit = (uint8_t)((msg_buf[byte_i] >> (7u - bit_i)) & 1u);
@@ -560,10 +561,9 @@ static bool send_msg(J1850 *bus, uint8_t *msg_buf, int nbytes)
 
             /* Recessive symbols are the long ones: passive-long or active-short. */
             recessive = bit ? true : false;
-            symbol_start = tim3_now();
 
             if (active) {
-                if (!wait_bus_level(bus, true, symbol_start, bus->tm.echo_tmo)) {
+                if (!wait_bus_level(bus, true, tim3_now(), bus->tm.echo_tmo)) {
                     tx_abort();
                     bus->message = J1850_ERR_BUS;
                     return false;
@@ -581,13 +581,21 @@ static bool send_msg(J1850 *bus, uint8_t *msg_buf, int nbytes)
                                  : TIM1_OC2M_ACTIVE_ON_MATCH);
 
             if (recessive) {
-                /* A dominant peer ends this symbol early or holds the bus active. */
+                /* A dominant peer ends this symbol early or holds the bus active.
+                 * Our own previous active symbol takes a few us to fall on the bus:
+                 * that tail is not a peer, so wait for passive (or rel_tmo) first. */
+                bool released = false;
                 while ((TIM1->SR & TIM_SR_CC2IF) == 0u) {
-                    if (!active && bus_is_active(bus) &&
-                        tim_delta(tim3_now(), symbol_start) + bus->tm.arb_tol < duration) {
-                        tx_abort();
-                        bus->message = J1850_ERR_ARB_LOST;
-                        return false;
+                    if (!active) {
+                        uint16_t t = tim_delta(tim3_now(), symbol_start);
+                        if (!bus_is_active(bus)) {
+                            released = true;
+                        } else if ((released || t > bus->tm.rel_tmo) &&
+                                   t + bus->tm.arb_tol < duration) {
+                            tx_abort();
+                            bus->message = J1850_ERR_ARB_LOST;
+                            return false;
+                        }
                     }
                     if (tim_delta(tim3_now(), frame_start) > J1850_FRAME_MAX_US) {
                         tx_abort();
@@ -596,6 +604,7 @@ static bool send_msg(J1850 *bus, uint8_t *msg_buf, int nbytes)
                     }
                 }
                 TIM1->SR = (uint16_t)~TIM_SR_CC2IF;
+                symbol_start = tim3_now();      /* next symbol starts at this edge */
 
                 if (active) {
                     /* We released a short active 1. If the bus stays active, we lost. */
@@ -609,6 +618,8 @@ static bool send_msg(J1850 *bus, uint8_t *msg_buf, int nbytes)
                 tx_abort();
                 bus->message = J1850_ERR_FRAME_TIMEOUT;
                 return false;
+            } else {
+                symbol_start = tim3_now();
             }
 
             active = !active;
